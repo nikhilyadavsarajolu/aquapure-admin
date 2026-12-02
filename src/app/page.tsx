@@ -11,7 +11,15 @@ import {
   doc,
   updateDoc,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import {
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut,
+  User,
+} from "firebase/auth";
+import { auth, db } from "@/lib/firebase";
+
+const ADMIN_UID = "qjmbRQOl49btxVR1jqeXKOhtL1q2";
 
 type Order = {
   id: string;
@@ -35,12 +43,36 @@ const statuses = [
 ];
 
 export default function AdminDashboard() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
 
   useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+      setAuthLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const isAdmin = user?.uid === ADMIN_UID;
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+
     const q = query(
       collection(db, "orders"),
       orderBy("createdAt", "desc")
@@ -66,18 +98,111 @@ export default function AdminDashboard() {
     );
 
     return () => unsubscribe();
-  }, []);
+  }, [isAdmin]);
+
+  async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoginError("");
+
+    try {
+      const result = await signInWithEmailAndPassword(
+        auth,
+        email,
+        password
+      );
+
+      if (result.user.uid !== ADMIN_UID) {
+        await signOut(auth);
+        setLoginError("This account is not authorized as an admin.");
+      }
+    } catch (err) {
+      console.error(err);
+      setLoginError("Login failed. Check your email and password.");
+    }
+  }
 
   async function changeStatus(orderId: string, status: string) {
     try {
       setUpdatingId(orderId);
       await updateDoc(doc(db, "orders", orderId), { status });
     } catch (err) {
-      console.error("Status update failed:", err);
-      alert("Could not update status. Check your Firestore rules.");
+      console.error(err);
+      alert("Could not update order status. Check Firestore rules.");
     } finally {
       setUpdatingId("");
     }
+  }
+
+  async function handleLogout() {
+    await signOut(auth);
+    setOrders([]);
+  }
+
+  if (authLoading) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-100">
+        <p className="text-slate-600">Checking admin login...</p>
+      </main>
+    );
+  }
+
+  if (!user || !isAdmin) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-100 p-5">
+        <form
+          onSubmit={handleLogin}
+          className="w-full max-w-md rounded-2xl bg-white p-8 shadow-lg"
+        >
+          <h1 className="text-3xl font-extrabold text-blue-950">
+            AquaPure
+          </h1>
+          <p className="mb-7 mt-2 text-slate-500">
+            Administrator Login
+          </p>
+
+          <label className="mb-2 block text-sm font-semibold text-slate-700">
+            Admin Email
+          </label>
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Enter admin email"
+            className="mb-5 w-full rounded-lg border border-slate-300 p-3 text-slate-900 outline-none focus:border-blue-500"
+          />
+
+          <label className="mb-2 block text-sm font-semibold text-slate-700">
+            Password
+          </label>
+          <input
+            type="password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Enter password"
+            className="mb-5 w-full rounded-lg border border-slate-300 p-3 text-slate-900 outline-none focus:border-blue-500"
+          />
+
+          {loginError && (
+            <p className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              {loginError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            className="w-full rounded-lg bg-blue-950 p-3 font-semibold text-white hover:bg-blue-900"
+          >
+            Login to Dashboard
+          </button>
+
+          <p className="mt-5 text-center text-xs text-slate-400">
+            Authorized administrators only
+          </p>
+        </form>
+      </main>
+    );
   }
 
   const revenue = orders.reduce(
@@ -100,11 +225,22 @@ export default function AdminDashboard() {
             <p className="mt-1 text-sm text-slate-500">
               Admin Management Dashboard
             </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Signed in as {user.email}
+            </p>
           </div>
 
-          <span className="rounded-full bg-green-100 px-4 py-2 text-sm font-semibold text-green-700">
-            ● Live Firestore Connection
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="rounded-full bg-green-100 px-4 py-2 text-sm font-semibold text-green-700">
+              ● Live Firestore
+            </span>
+            <button
+              onClick={handleLogout}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
+            >
+              Logout
+            </button>
+          </div>
         </header>
 
         <section className="mb-8 grid gap-5 sm:grid-cols-3">
@@ -157,7 +293,6 @@ export default function AdminDashboard() {
                     <th className="p-3">Date</th>
                   </tr>
                 </thead>
-
                 <tbody>
                   {orders.map((order) => (
                     <tr
@@ -177,11 +312,7 @@ export default function AdminDashboard() {
                           </p>
                         )}
                       </td>
-
-                      <td className="p-3">
-                        {order.phone || "—"}
-                      </td>
-
+                      <td className="p-3">{order.phone || "—"}</td>
                       <td className="p-3">
                         {order.items?.map((item, i) => (
                           <p key={i}>
@@ -189,11 +320,9 @@ export default function AdminDashboard() {
                           </p>
                         ))}
                       </td>
-
                       <td className="p-3 font-bold text-slate-900">
                         ₹{(order.total || 0).toLocaleString("en-IN")}
                       </td>
-
                       <td className="p-3">
                         <select
                           value={order.status || "Pending"}
@@ -201,7 +330,7 @@ export default function AdminDashboard() {
                           onChange={(e) =>
                             changeStatus(order.id, e.target.value)
                           }
-                          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-800 outline-none focus:border-blue-500 disabled:opacity-50"
+                          className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-semibold text-slate-800 disabled:opacity-50"
                         >
                           {statuses.map((status) => (
                             <option key={status} value={status}>
@@ -215,7 +344,6 @@ export default function AdminDashboard() {
                           </p>
                         )}
                       </td>
-
                       <td className="p-3 text-slate-600">
                         {order.createdAt?.toDate
                           ? order.createdAt.toDate().toLocaleString("en-IN")
