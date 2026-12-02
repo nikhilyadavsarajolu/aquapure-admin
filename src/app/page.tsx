@@ -34,6 +34,16 @@ type Order = {
   createdAt?: Timestamp;
 };
 
+type ServiceRequest = {
+  id: string;
+  customerName?: string;
+  phone?: string;
+  address?: string;
+  issue?: string;
+  status?: string;
+  createdAt?: Timestamp;
+};
+
 const statuses = [
   "Pending",
   "Processing",
@@ -49,6 +59,9 @@ export default function AdminDashboard() {
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
+  const [serviceRequests, setServiceRequests] = useState<ServiceRequest[]>([]);
+const [serviceLoading, setServiceLoading] = useState(true);
+const [serviceError, setServiceError] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState("");
@@ -66,33 +79,33 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (!isAdmin) {
-      setOrders([]);
+      setServiceRequests([]);
       setLoading(false);
       return;
     }
 
-    setLoading(true);
+    setServiceLoading(true);
 
     const q = query(
-      collection(db, "orders"),
+      collection(db, "serviceRequests"),
       orderBy("createdAt", "desc")
     );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        setOrders(
+        setServiceRequests(
           snapshot.docs.map((item) => ({
             id: item.id,
             ...item.data(),
-          })) as Order[]
+          })) as ServiceRequest[]
         );
-        setLoading(false);
+        setServiceLoading(false);
         setError("");
       },
       (err) => {
-        console.error("Firestore error:", err);
-        setError(err.message);
+        console.error("Service requests error:", err);
+        setServiceError(err.message);
         setLoading(false);
       }
     );
@@ -347,6 +360,74 @@ export default function AdminDashboard() {
                       <td className="p-3 text-slate-600">
                         {order.createdAt?.toDate
                           ? order.createdAt.toDate().toLocaleString("en-IN")
+                          : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+                <section className="mt-8 rounded-2xl bg-white p-5 shadow-sm md:p-7">
+          <div className="mb-6">
+            <h2 className="text-xl font-bold text-slate-900">
+              Service Requests
+            </h2>
+            <p className="text-sm text-slate-500">
+              Customer service bookings from the mobile application
+            </p>
+          </div>
+
+          {serviceLoading && (
+            <p className="py-6 text-center text-slate-600">
+              Loading service requests...
+            </p>
+          )}
+
+          {serviceError && (
+            <p className="rounded-lg bg-red-50 p-4 text-red-700">
+              {serviceError}
+            </p>
+          )}
+
+          {!serviceLoading && !serviceError && serviceRequests.length === 0 && (
+            <p className="py-6 text-center text-slate-500">
+              No service requests received yet.
+            </p>
+          )}
+
+          {!serviceLoading && !serviceError && serviceRequests.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th className="p-3">Customer</th>
+                    <th className="p-3">Phone</th>
+                    <th className="p-3">Address</th>
+                    <th className="p-3">Issue</th>
+                    <th className="p-3">Status</th>
+                    <th className="p-3">Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {serviceRequests.map((request) => (
+                    <tr key={request.id} className="border-b border-slate-100 text-slate-700">
+                      <td className="p-3 font-semibold text-slate-900">
+                        {request.customerName || "Customer"}
+                      </td>
+                      <td className="p-3">{request.phone || "—"}</td>
+                      <td className="p-3">{request.address || "—"}</td>
+                      <td className="p-3">{request.issue || "—"}</td>
+                      <td className="p-3">
+                        <span className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-800">
+                          {request.status || "Pending"}
+                        </span>
+                      </td>
+                      <td className="p-3">
+                        {request.createdAt?.toDate
+                          ? request.createdAt.toDate().toLocaleString("en-IN")
                           : "—"}
                       </td>
                     </tr>
