@@ -52,6 +52,13 @@ const statuses = [
   "Cancelled",
 ];
 
+const serviceStatuses = [
+  "Pending",
+  "In Progress",
+  "Completed",
+  "Cancelled",
+];
+
 export default function AdminDashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -145,6 +152,21 @@ const [serviceError, setServiceError] = useState("");
       setUpdatingId("");
     }
   }
+
+  async function changeServiceStatus(requestId: string, status: string) {
+  try {
+    setUpdatingId(requestId);
+
+    await updateDoc(doc(db, "serviceRequests", requestId), {
+      status,
+    });
+  } catch (err) {
+    console.error(err);
+    alert("Could not update service request status.");
+  } finally {
+    setUpdatingId("");
+  }
+}
 
   async function handleLogout() {
     await signOut(auth);
@@ -421,9 +443,20 @@ const [serviceError, setServiceError] = useState("");
                       <td className="p-3">{request.address || "—"}</td>
                       <td className="p-3">{request.issue || "—"}</td>
                       <td className="p-3">
-                        <span className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-800">
-                          {request.status || "Pending"}
-                        </span>
+                        <select
+  value={request.status || "Pending"}
+  disabled={updatingId === request.id}
+  onChange={(e) =>
+    changeServiceStatus(request.id, e.target.value)
+  }
+  className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm"
+>
+  {serviceStatuses.map((status) => (
+    <option key={status} value={status}>
+      {status}
+    </option>
+  ))}
+</select>
                       </td>
                       <td className="p-3">
                         {request.createdAt?.toDate
